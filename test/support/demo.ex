@@ -22,6 +22,13 @@ defmodule AshBatch.Demo.Identity do
       else: {:error, :not_authorized}
   end
 
+  def reload("react:" <> key = id, "react_demo") do
+    case Ecto.UUID.cast(key) do
+      {:ok, ^key} -> {:ok, %{id: id, tenants: ["react_demo"]}, "react_demo"}
+      :error -> {:error, :not_authorized}
+    end
+  end
+
   def reload(_, _), do: {:error, :not_authorized}
 end
 
@@ -67,7 +74,36 @@ defmodule AshBatch.Demo.Todo do
 
   actions do
     defaults([:read, :destroy])
-    destroy(:delete)
+
+    destroy :delete do
+      require_atomic?(false)
+
+      change(fn changeset, _ ->
+        Ash.Changeset.before_action(changeset, fn changeset ->
+          case Application.get_env(:ash_batch_spike, :interactive_demo_delay_ms) do
+            delay when is_integer(delay) -> Process.sleep(delay)
+            {tenant, delay} when tenant == changeset.tenant -> Process.sleep(delay)
+            _ -> :ok
+          end
+
+          changeset
+        end)
+      end)
+    end
+
+    action :add_random_todos, :integer do
+      argument(:list_id, :uuid, allow_nil?: false)
+
+      run(fn input, ctx ->
+        result(
+          AshBatch.Demo.ReactPublic.add_random_todos(
+            input.arguments.list_id,
+            ctx.actor,
+            ctx.tenant
+          )
+        )
+      end)
+    end
 
     action :create_delete_batch, :struct do
       constraints(instance_of: AshBatch.Batch)
@@ -126,6 +162,12 @@ defmodule AshBatch.Demo.Todo do
       constraints(instance_of: AshBatch.Batch)
       argument(:batch_id, :uuid, allow_nil?: false)
       run(fn input, ctx -> on_delete_batch(input, ctx, &AshBatch.submit/2) end)
+    end
+
+    action :stop_delete_batch, :struct do
+      constraints(instance_of: AshBatch.Batch)
+      argument(:batch_id, :uuid, allow_nil?: false)
+      run(fn input, ctx -> on_delete_batch(input, ctx, &AshBatch.stop/2) end)
     end
 
     action :delete_batch_progress, :map do
@@ -238,10 +280,12 @@ defmodule AshBatch.Demo.Domain do
   typescript_rpc do
     resource AshBatch.Demo.Todo do
       rpc_action(:list_todos, :read)
+      rpc_action(:add_random_todos, :add_random_todos)
       rpc_action(:create_delete_batch, :create_delete_batch)
       rpc_action(:add_to_delete_batch, :add_to_delete_batch)
       rpc_action(:remove_from_delete_batch, :remove_from_delete_batch)
       rpc_action(:submit_delete_batch, :submit_delete_batch)
+      rpc_action(:stop_delete_batch, :stop_delete_batch)
       rpc_action(:delete_batch_progress, :delete_batch_progress)
       rpc_action(:delete_batch_items, :delete_batch_items)
     end

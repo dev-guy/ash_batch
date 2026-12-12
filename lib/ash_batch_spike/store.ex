@@ -151,11 +151,62 @@ defmodule AshBatchSpike.Store do
     if n == 1, do: :ok, else: {:error, :not_draft}
   end
 
+  @doc "Stop admitting pending items and let claims already in flight settle."
+  def stop(repo, batch_id, tenant_id, owner_id) do
+    repo.transaction(fn ->
+      case SQL.query!(
+             repo,
+             """
+             SELECT state FROM ash_batches
+             WHERE id = $1::text::uuid AND tenant_id = $2 AND owner_id = $3
+             FOR UPDATE
+             """,
+             [batch_id, tenant_id, owner_id]
+           ).rows do
+        [["running"]] ->
+          SQL.query!(
+            repo,
+            """
+            UPDATE ash_batches SET state = 'paused', updated_at = clock_timestamp()
+            WHERE id = $1::text::uuid
+            """,
+            [batch_id]
+          )
+
+          SQL.query!(
+            repo,
+            """
+            UPDATE ash_batch_items SET state = 'skipped', last_error_code = 'stopped',
+              finished_at = clock_timestamp(), updated_at = clock_timestamp()
+            WHERE batch_id = $1::text::uuid AND state = 'pending'
+            """,
+            [batch_id]
+          )
+
+          :ok
+
+        [[state]] when state in ["paused", "cancelled", "completed", "completed_with_errors"] ->
+          :ok
+
+        [["draft"]] ->
+          repo.rollback(:not_submitted)
+
+        [] ->
+          repo.rollback(:not_found)
+      end
+    end)
+  end
+
   @doc "Claim up to `limit` items; competing workers skip locked rows."
   def claim(repo, batch_id, limit, lease_seconds \\ 120)
       when is_integer(limit) and limit > 0 and limit <= 1000 and
              is_integer(lease_seconds) and lease_seconds > 0 do
     repo.transaction(fn ->
+      # Serialize claim admission and Stop using the same parent lock.
+      SQL.query!(repo, "SELECT id FROM ash_batches WHERE id = $1::text::uuid FOR UPDATE", [
+        batch_id
+      ])
+
       # Only pending items are automatically claimed. Expired leases are NOT
       # automatically retried: their side effects may have committed.
       %{rows: rows} =

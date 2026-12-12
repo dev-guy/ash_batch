@@ -5,6 +5,17 @@ resources. Each draft targets one existing Ash update or destroy action and gets
 its own ID. It stores explicit selections, freezes membership on submit, and
 reports individual outcomes after the request or target records are gone.
 
+## Try AshBatch
+
+- [Open the live React + AshTypescript demo](https://livebook-production-f7185801.up.railway.app/react-demo). Add random to-dos, select items to delete, watch the batch, or stop pending work.
+- [Run the original one-click demo](https://livebook-production-f7185801.up.railway.app/try-ashbatch) (no password required; uses synthetic data).
+- [Read the Medium article: AshBatch, When You Absolutely, Positively Need To Delete 500 Resources](https://medium.com/@terrislinenbach/ashbatch-when-you-absolutely-positively-need-to-delete-500-resources-bd5caf858be4).
+- [Run the React and AshTypescript demo locally](examples/react/README.md).
+
+**Stop semantics:** `AshBatch.stop/2` skips waiting items in a submitted batch.
+Already claimed items can finish. A stopping batch reports `paused` while
+claims drain and `cancelled` once they settle; committed actions aren’t undone.
+
 ## Configure a host app
 
 1. Add `{:ash_batch_spike, path: "../ashbatch-finished-spike"}`. Copy and run the
@@ -153,8 +164,10 @@ ASHBATCH_PHASE=seed_crash mix run --no-start test/worker_integration.exs
 ASHBATCH_PHASE=verify_restart mix run --no-start test/worker_integration.exs
 ```
 
-Also see the original storage-level `test/verify.exs` and `test/restart.exs`.
-Push updates, cancellation, operator retry/reconciliation, bulk execution
+Run `MIX_ENV=test mix run test/stop_integration.exs` against another disposable
+database to verify the stopped-item ledger and actor scoping. Also see the
+original storage-level `test/verify.exs` and `test/restart.exs`.
+Push updates, interruption or rollback of in-flight work, operator retry/reconciliation, bulk execution
 optimization, create/read/generic targets, and distributed or multi-repo
 execution are not part of this prototype. See [the blog post](BLOG.md) for the
 comparison with Ash bulk actions, Reactor and AshWorkflow.

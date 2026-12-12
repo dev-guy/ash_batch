@@ -87,7 +87,7 @@ defmodule AshBatchSpike.Runner do
     with {:ok, repo} <- repo(oban),
          {:ok, state} <-
            repo.transaction(fn ->
-             state = ExecutionStore.recover(repo, item_id, token)
+             state = ExecutionStore.recover(repo, batch_id, item_id, token)
 
              if state == :requeued do
                enqueue!(repo, oban, DispatchWorker.new(%{batch_id: batch_id}))

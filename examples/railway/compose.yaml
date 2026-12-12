@@ -1,0 +1,30 @@
+name: ashbatch-web-demo
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ashbatch_demo
+      POSTGRES_USER: ashbatch_demo
+      POSTGRES_PASSWORD: local-demo-only
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ashbatch_demo -d ashbatch_demo"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  demo:
+    build:
+      context: ../..
+      dockerfile: examples/railway/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASHBATCH_DEMO_LOCAL: "1"
+      ASHBATCH_DATABASE_URL: postgresql://ashbatch_demo:local-demo-only@postgres:5432/ashbatch_demo
+      ASHBATCH_DEMO_ORIGIN: http://localhost:4080
+    ports:
+      - "127.0.0.1:4080:8080"

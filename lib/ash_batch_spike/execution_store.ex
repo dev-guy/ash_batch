@@ -58,13 +58,23 @@ defmodule AshBatchSpike.ExecutionStore do
     end
   end
 
-  def recover(repo, item_id, token) do
+  def recover(repo, batch_id, item_id, token) do
+    %{rows: rows} =
+      SQL.query!(repo, "SELECT state FROM ash_batches WHERE id = $1::text::uuid FOR UPDATE", [
+        batch_id
+      ])
+
+    stopping? = rows == [["paused"]]
+
     case lock_lease(repo, item_id, token) do
       nil ->
         :settled
 
       [false, _, _] ->
         :not_due
+
+      [true, nil, _] when stopping? ->
+        transition(repo, item_id, token, "skipped", "abandoned", "stopped")
 
       [true, nil, attempts] when attempts < 3 ->
         transition(repo, item_id, token, "pending", "abandoned", "lease_expired")
@@ -147,12 +157,12 @@ defmodule AshBatchSpike.ExecutionStore do
         repo,
         """
         UPDATE ash_batches b SET
-          state = CASE WHEN EXISTS (
+          state = CASE WHEN b.state = 'paused' THEN 'cancelled' WHEN EXISTS (
             SELECT 1 FROM ash_batch_items i WHERE i.batch_id = b.id
             AND i.state IN ('failed', 'unknown', 'blocked')
           ) THEN 'completed_with_errors' ELSE 'completed' END,
           finished_at = clock_timestamp(), updated_at = clock_timestamp()
-        WHERE b.id = $1::text::uuid AND b.state = 'running'
+        WHERE b.id = $1::text::uuid AND b.state IN ('running', 'paused')
         AND NOT EXISTS (
           SELECT 1 FROM ash_batch_items i WHERE i.batch_id = b.id
           AND i.state IN ('pending', 'leased')

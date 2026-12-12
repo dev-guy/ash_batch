@@ -103,7 +103,10 @@ defmodule AshBatch.Demo.Server do
       Oban.start_link(
         name: AshBatchDemoOban,
         repo: Repo,
-        queues: [ash_batch: 4, ash_batch_recovery: 2],
+        queues: [
+          ash_batch: Application.get_env(:ash_batch_spike, :demo_workers, 4),
+          ash_batch_recovery: 2
+        ],
         lifeline: [interval: 500, rescue_after: 65_000],
         stage_interval: 100,
         log: false
