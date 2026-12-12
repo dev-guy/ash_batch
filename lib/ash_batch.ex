@@ -43,6 +43,16 @@ defmodule AshBatch do
     end
   end
 
+  @doc "Skip pending items. Already claimed work may finish; there is no rollback."
+  def stop(batch, opts) do
+    with {:ok, scope} <- Config.scope(opts),
+         {:ok, stored} <- owned(batch, scope),
+         {:ok, :ok} <- Store.stop(Config.repo(), stored.id, scope.tenant_id, scope.id),
+         {:ok, :ok} <- ExecutionStore.refresh_batch(Config.repo(), stored.id) do
+      get(stored.id, opts)
+    end
+  end
+
   def get(batch, opts) do
     with {:ok, scope} <- Config.scope(opts),
          {:ok, id} <- batch_id(batch),

@@ -1,0 +1,107 @@
+# AshBatch: Delete two to-dos, keep their results
+
+Select **Call Fred** and **File the report**, submit one delete batch, and poll
+the results. The two rows disappear, but their saved titles tell you what the
+batch deleted. A third to-do stays untouched.
+
+This runs the **real AshBatch POC** through its Elixir API, Ash, Oban, and
+PostgreSQL. It does not use the TypeScript client. In this private Railway demo, the attached runtime and synthetic database are preconfigured. Evaluate the cells from top to bottom.
+
+## 1. Create a fresh set of to-dos
+
+Every run gets a new list ID, so you can start over without resetting the database.
+The resource’s primary key is the pair `{list_id, number}`. On rerun, evaluate
+from this cell again.
+
+```elixir
+unless Application.get_env(:ash_batch_spike, :livebook_demo_ready) == true do
+  raise "Attach Livebook to the disposable AshBatch demo node first. See examples/livebook/README.md."
+end
+
+alias AshBatch.Demo.{Server, Todo}
+
+opts = [actor: %{id: "alice", tenants: ["demo"]}, tenant: "demo"]
+list_id = Ecto.UUID.generate()
+
+first_key = Server.seed(list_id, 1, "Call Fred")
+second_key = Server.seed(list_id, 2, "File the report")
+keep_key = Server.seed(list_id, 3, "Keep this one")
+
+{:ok, first} = Ash.get(Todo, first_key, opts)
+{:ok, second} = Ash.get(Todo, second_key, opts)
+{:ok, keep} = Ash.get(Todo, keep_key, opts)
+
+Enum.map([first, second, keep], &Map.take(&1, [:list_id, :number, :title]))
+```
+
+## 2. Add two explicitly selected records to a draft
+
+The first reference is a loaded Ash struct. The second is a complete composite
+primary key. The batch targets one opted-in action, `:delete`. It does not
+receive a query or filter. The server saves a small display snapshot with each
+selection.
+
+```elixir
+{:ok, draft} = AshBatch.create(Todo, :delete, opts)
+{:ok, 2} = AshBatch.add(draft, [first, second_key], opts)
+{:ok, %{total: 2, pending: 2} = progress} = AshBatch.get(draft, opts)
+
+Map.take(progress, [:id, :state, :total, :pending])
+```
+
+## 3. Submit and poll
+
+Submission freezes the selection and enqueues work. Oban executes the existing
+Ash action for each item. The batch ID is enough to look up progress later from
+an authorized session.
+
+```elixir
+{:ok, submitted} = AshBatch.submit(draft, opts)
+batch_id = submitted.id
+
+{:ok, final} =
+  Enum.reduce_while(1..300, nil, fn _, _ ->
+    {:ok, progress} = AshBatch.get(batch_id, opts)
+
+    if progress.pending + progress.running == 0 do
+      {:halt, {:ok, progress}}
+    else
+      Process.sleep(100)
+      {:cont, :timeout}
+    end
+  end)
+
+%{total: 2, succeeded: 2, failed: 0, unknown: 0} = final
+
+Map.take(final, [:id, :state, :total, :succeeded, :failed, :unknown])
+```
+
+## 4. Read the results even though the rows are gone
+
+Read one item per page to exercise the cursor. Check the original records
+separately: only the record we did not select should still be there.
+
+```elixir
+{:ok, %{more?: true, results: [item1]}} =
+  AshBatch.items(batch_id, opts ++ [state: "succeeded", limit: 1])
+
+{:ok, %{more?: false, results: [item2]}} =
+  AshBatch.items(batch_id, opts ++ [
+    state: "succeeded",
+    limit: 1,
+    after: item1.__metadata__.keyset
+  ])
+
+titles = Enum.map([item1, item2], & &1.snapshot["title"]) |> Enum.sort()
+["Call Fred", "File the report"] = titles
+
+{:ok, nil} = Ash.get(Todo, first_key, opts ++ [not_found_error?: false])
+{:ok, nil} = Ash.get(Todo, second_key, opts ++ [not_found_error?: false])
+{:ok, %{title: "Keep this one"}} = Ash.get(Todo, keep_key, opts)
+
+%{deleted: titles, untouched: "Keep this one", batch_id: batch_id}
+```
+
+The saved titles come from the batch ledger, not a join back to the deleted
+rows. This example verifies two selected records, not throughput at 500.
+For restart behavior, see the separate restart test in the project README.

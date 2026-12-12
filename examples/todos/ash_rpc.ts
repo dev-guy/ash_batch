@@ -134,6 +134,44 @@ export async function executeActionRpcRequest<T>(
 
 
 
+export type AddRandomTodosInput = {
+  listId: UUID;
+};
+
+export type InferAddRandomTodosResult = number;
+
+export type AddRandomTodosResult = | { success: true; data: InferAddRandomTodosResult; }
+| { success: false; errors: AshRpcError[]; }
+
+;
+
+/**
+ * Execute generic action on Todo
+ *
+ * @ashActionType :action
+ */
+export async function addRandomTodos(
+  config: {
+  tenant?: string;
+  input: AddRandomTodosInput;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<AddRandomTodosResult> {
+  const payload = {
+    action: "add_random_todos",
+    ...(config.tenant !== undefined && { tenant: config.tenant }),
+    input: config.input
+  };
+
+  return executeActionRpcRequest<AddRandomTodosResult>(
+    payload,
+    config
+  );
+}
+
+
 export type AddToDeleteBatchInput = {
   batchId: UUID;
   references: Array<{listId: UUID, number: number}>;
@@ -410,6 +448,50 @@ export async function removeFromDeleteBatch(
   };
 
   return executeActionRpcRequest<RemoveFromDeleteBatchResult>(
+    payload,
+    config
+  );
+}
+
+
+export type StopDeleteBatchInput = {
+  batchId: UUID;
+};
+
+export type StopDeleteBatchFields = UnifiedFieldSelection<BatchResourceSchema>[];
+
+export type InferStopDeleteBatchResult<
+  Fields extends StopDeleteBatchFields | undefined,
+> = InferResult<BatchResourceSchema, Fields>;
+
+export type StopDeleteBatchResult<Fields extends StopDeleteBatchFields | undefined = undefined> = | { success: true; data: InferStopDeleteBatchResult<Fields>; }
+| { success: false; errors: AshRpcError[]; }
+
+;
+
+/**
+ * Execute generic action on Todo
+ *
+ * @ashActionType :action
+ */
+export async function stopDeleteBatch<Fields extends StopDeleteBatchFields | undefined = undefined>(
+  config: {
+  tenant?: string;
+  input: StopDeleteBatchInput;
+  fields: Fields;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<StopDeleteBatchResult<Fields extends undefined ? [] : Fields>> {
+  const payload = {
+    action: "stop_delete_batch",
+    ...(config.tenant !== undefined && { tenant: config.tenant }),
+    input: config.input,
+    ...(config.fields !== undefined && { fields: config.fields })
+  };
+
+  return executeActionRpcRequest<StopDeleteBatchResult<Fields extends undefined ? [] : Fields>>(
     payload,
     config
   );

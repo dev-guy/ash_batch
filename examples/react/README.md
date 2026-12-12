@@ -1,0 +1,47 @@
+# AshBatch + React
+
+A local, disposable demo of selecting actual records, submitting a durable delete
+batch, polling its progress, and stopping it. React calls the checked-in generated
+AshTypescript client in [`../todos/ash_rpc.ts`](../todos/ash_rpc.ts). The server uses
+the existing Ash action and Oban dispatcher, not a simulated progress timer.
+
+## Run locally
+
+Requires Elixir 1.18+, Erlang/OTP compatible with your Elixir, Node 20.19+ or
+22.12+, and PostgreSQL. From the repository root:
+
+```sh
+docker compose -f examples/livebook/compose.yaml up -d --wait
+MIX_ENV=test mix deps.get
+npm --prefix examples/react ci
+bash examples/react/start.sh
+```
+
+Open **http://127.0.0.1:5173**. Select several to-dos and click **Delete**.
+Try adding more synthetic records with **Add random to-dos**. Each click adds
+up to five and does not restore deleted rows. Each sample can issue up to 60
+distinct records total. To see Stop in action, select at least six, wait for the first deletion, and click
+**Stop**. It skips pending items. Anything already claimed may finish;
+completed deletes are not rolled back. Skipped to-dos appear back in the list,
+and the saved titles of deleted to-dos remain visible in the results.
+
+The demo runs one worker and adds a short pause to each sample action so the
+real progress transitions are visible. Restart the example for a fresh list.
+For a disposable database you provide yourself, set `ASHBATCH_TEST_DB` (must
+begin with `ashbatch_spike_test`), `PGUSER`, `PGPASSWORD`, and `PGPORT`.
+The starter defaults match the above Compose file.
+
+This uses a **loopback-only** test RPC server and a fixed demo identity through
+Vite's local proxy. Do not expose those processes. The separately configured
+[public demo router](../railway/README.md) scopes each visitor to their own
+synthetic sample and exposes only the RPC actions used by the screen.
+`npm --prefix examples/react run build` checks TypeScript and bundles the frontend.
+
+To regenerate the typed RPC client after action changes:
+
+```sh
+MIX_ENV=test mix ash_typescript.codegen
+```
+
+To verify the replenishment limit and scope against a disposable PostgreSQL
+database, run `MIX_ENV=test mix run test/react_random_integration.exs`.
