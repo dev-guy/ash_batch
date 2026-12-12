@@ -13,6 +13,7 @@ reports individual outcomes after the request or target records are gone.
 - [Run the original one-click demo](https://livebook-production-f7185801.up.railway.app/try-ashbatch) (no password required; uses synthetic data).
 - [Read the Medium article: AshBatch, When You Absolutely, Positively Need To Delete 500 Resources](https://medium.com/@terrislinenbach/ashbatch-when-you-absolutely-positively-need-to-delete-500-resources-bd5caf858be4).
 - [Run the React and AshTypescript demo locally](examples/react/README.md).
+- [Run the Livebook notebook locally](examples/livebook/README.md) to step through a batch deletion with synthetic to-dos.
 
 **Stop semantics:** `AshBatch.stop/2` skips waiting items in a submitted batch.
 Already claimed items can finish. A stopping batch reports `paused` while
