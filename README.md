@@ -1,6 +1,8 @@
-# AshBatch: durable, explicit selections for Ash
+# AshBatch: Generic durable batch processing of Ash Resources
 
-A runnable prototype, not a published package. Keep one batch and item model across
+This is a POC, not a published package (yet!).
+
+Keep one batch and item model across
 resources. Each draft targets one existing Ash update or destroy action and gets
 its own ID. It stores explicit selections, freezes membership on submit, and
 reports individual outcomes after the request or target records are gone.
