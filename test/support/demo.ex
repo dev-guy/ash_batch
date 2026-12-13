@@ -93,13 +93,15 @@ defmodule AshBatch.Demo.Todo do
 
     action :add_random_todos, :integer do
       argument(:list_id, :uuid, allow_nil?: false)
+      argument(:count, :integer, allow_nil?: false, default: 5)
 
       run(fn input, ctx ->
         result(
           AshBatch.Demo.ReactPublic.add_random_todos(
             input.arguments.list_id,
             ctx.actor,
-            ctx.tenant
+            ctx.tenant,
+            input.arguments.count
           )
         )
       end)

@@ -3,11 +3,27 @@
 The public web app runs both demos against AshBatch, Oban, and PostgreSQL:
 `/react-demo` is the interactive React and AshTypescript example; `/try-ashbatch`
 is the original one-click example. The app never starts or exposes the Livebook
-editor. Each React sample starts with twelve synthetic to-dos and can issue up to 60
-with its **Add random to-dos** button. Each sample is scoped to
-a signed browser cookie, valid for up to two hours on the current server.
+editor. Each React sample starts with twelve synthetic to-dos. The add buttons
+refill the list up to 500 at once, with a lifetime limit of 1,000 issued to-dos per
+sample. Deleting records makes room without reusing their IDs. Each sample is
+scoped to a signed browser cookie, valid for up to two hours on the current server.
 Both demos share a cap of 24 new samples or one-click runs per UTC day and
 160 over the life of the database. Never point it at a real application's database.
+
+Every ten minutes, Oban’s built-in pruner removes job rows that have been
+completed, cancelled, or discarded for at least ten minutes. It leaves in-flight
+and scheduled jobs and the separate AshBatch results alone.
+
+Refreshing the React demo reconnects to the running delete batch for that
+browser's sample. If it already finished, the latest submitted batch and its
+results are shown. Refreshing doesn't create a sample or submit anything.
+This only works while the signed sample cookie is valid; a server restart
+still invalidates cookies issued by the previous process.
+
+The demo defaults to five concurrent delete workers shared across the server.
+Set `ASHBATCH_DEMO_DELETE_CONCURRENCY` to a value from 1 through 10 to
+change it on the server, then restart the demo. The browser displays the
+server setting and cannot change it.
 
 ## Run locally
 

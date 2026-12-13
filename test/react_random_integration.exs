@@ -15,25 +15,31 @@ tenant = "react_demo"
 {:error, :not_found} =
   ReactPublic.add_random_todos(id, %{id: "react:" <> Ecto.UUID.generate()}, tenant)
 
-# Deleted identities must never be reused when the sample is replenished.
-%{num_rows: 1} =
+{:error, :not_found} =
+  ReactPublic.add_random_todos(id, %{id: "react:" <> Ecto.UUID.generate()}, tenant, 100)
+
+{:error, :not_found} = ReactPublic.add_random_todos(id, actor, tenant, 101)
+
+# Five concurrent bulk requests fill the remaining 488 slots without racing.
+[88, 100, 100, 100, 100] =
+  1..5
+  |> Task.async_stream(fn _ -> ReactPublic.add_random_todos(id, actor, tenant, 100) end)
+  |> Enum.map(fn {:ok, {:ok, count}} -> count end)
+  |> Enum.sort()
+
+{:ok, 0} = ReactPublic.add_random_todos(id, actor, tenant)
+
+# Refill a second time after deletion, without reusing the deleted identities.
+%{num_rows: 100} =
   SQL.query!(
     Repo,
-    "DELETE FROM ash_batch_demo_todos WHERE list_id = $1::text::uuid AND number = 1",
+    "DELETE FROM ash_batch_demo_todos WHERE list_id = $1::text::uuid AND number <= 100",
     [id]
   )
 
-counts =
-  1..12
-  |> Task.async_stream(fn _ -> ReactPublic.add_random_todos(id, actor, tenant) end,
-    max_concurrency: 5
-  )
-  |> Enum.map(fn {:ok, {:ok, count}} -> count end)
+{:ok, 100} = ReactPublic.add_random_todos(id, actor, tenant, 100)
 
-48 = Enum.sum(counts)
-{:ok, 0} = ReactPublic.add_random_todos(id, actor, tenant)
-
-%{rows: [[59, 2, 60]]} =
+%{rows: [[500, 101, 600]]} =
   SQL.query!(
     Repo,
     """
@@ -43,6 +49,6 @@ counts =
     [id]
   )
 
-IO.puts(
-  "PASS: replenishment is scoped, bounded under concurrent adds, and never reuses deleted keys"
-)
+{:ok, 0} = ReactPublic.add_random_todos(id, actor, tenant, 100)
+
+IO.puts("PASS: scoped and bounded replenishment, including repeat refills after deletion")

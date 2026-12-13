@@ -7,8 +7,12 @@ defmodule AshBatch.Demo.ReactPublic do
   @cookie "ashbatch_demo_session"
   @tenant "react_demo"
   @lifetime 7_200
-  @item_cap 60
+  @item_cap 500
+  @issued_cap 1000
+  @batch_cap 60
   @add_count 5
+  @bulk_count 100
+  @result_page_size 100
   @actions ~w(list_todos add_random_todos create_delete_batch add_to_delete_batch submit_delete_batch stop_delete_batch delete_batch_progress delete_batch_items)
   @titles [
     "Call Fred",
@@ -44,7 +48,7 @@ defmodule AshBatch.Demo.ReactPublic do
     "Put away the dishes",
     "Replace the batteries"
   ]
-  @parser Plug.Parsers.init(parsers: [:json], json_decoder: Jason, length: 8192)
+  @parser Plug.Parsers.init(parsers: [:json], json_decoder: Jason, length: 49_152)
 
   def titles, do: @titles
 
@@ -83,7 +87,10 @@ defmodule AshBatch.Demo.ReactPublic do
     end)
   end
 
-  def add_random_todos(id, %{id: actor}, tenant) do
+  def add_random_todos(id, actor, tenant, count \\ @add_count)
+
+  def add_random_todos(id, %{id: actor}, tenant, requested)
+      when requested in [@add_count, @bulk_count] do
     local? =
       tenant == "demo" and actor == "alice" and
         Application.get_env(:ash_batch_spike, :interactive_demo_list) == id
@@ -100,11 +107,27 @@ defmodule AshBatch.Demo.ReactPublic do
                [id]
              ).rows do
           [[first]] ->
-            count = max(0, min(@add_count, @item_cap + 1 - first))
+            # Read the current list after taking the session lock, so a concurrent
+            # addition that just released the lock is reflected in this count.
+            %{rows: [[present]]} =
+              SQL.query!(
+                Repo,
+                """
+                SELECT count(*) FROM ash_batch_demo_todos
+                WHERE list_id = $1::text::uuid AND owner_id = $2 AND tenant_id = $3
+                """,
+                [id, actor, tenant]
+              )
+
+            count = max(0, min(requested, min(@item_cap - present, @issued_cap + 1 - first)))
 
             if count > 0 do
-              @random_titles
-              |> Enum.take_random(count)
+              titles =
+                if requested == @bulk_count,
+                  do: for(_ <- 1..count, do: Enum.random(@random_titles)),
+                  else: Enum.take_random(@random_titles, count)
+
+              titles
               |> Enum.with_index(first)
               |> Enum.each(fn {title, number} ->
                 Server.seed(id, number, title, actor, tenant)
@@ -130,7 +153,7 @@ defmodule AshBatch.Demo.ReactPublic do
     end
   end
 
-  def add_random_todos(_, _, _), do: {:error, :not_found}
+  def add_random_todos(_, _, _, _), do: {:error, :not_found}
 
   def page(conn) do
     conn
@@ -156,6 +179,39 @@ defmodule AshBatch.Demo.ReactPublic do
       |> send_file(200, path)
     else
       send_resp(conn, 404, "Not found")
+    end
+  end
+
+  def delete_concurrency do
+    Application.get_env(:ash_batch_spike, :public_demo_delete_concurrency, 5)
+  end
+
+  # Recover progress without creating a new sample or consuming the trial budget.
+  def current_session(conn) do
+    if same_origin?(conn) do
+      case read_id(conn) do
+        {:ok, id} -> json(conn, 200, %{listId: id, batchId: latest_batch_id(id), deleteConcurrency: delete_concurrency()})
+        :error -> json(conn, 200, %{listId: nil, batchId: nil, deleteConcurrency: delete_concurrency()})
+      end
+    else
+      json(conn, 403, %{error: "Open the demo directly to view your sample."})
+    end
+  end
+
+  def latest_batch_id(id) do
+    case SQL.query!(
+           Repo,
+           """
+           SELECT id::text
+           FROM ash_batches
+           WHERE tenant_id = $1 AND owner_id = $2 AND submitted_at IS NOT NULL
+           ORDER BY (state IN ('running', 'paused')) DESC, submitted_at DESC, id DESC
+           LIMIT 1
+           """,
+           [@tenant, owner(id)]
+         ).rows do
+      [[batch_id]] -> batch_id
+      [] -> nil
     end
   end
 
@@ -256,7 +312,7 @@ defmodule AshBatch.Demo.ReactPublic do
       UPDATE ashbatch_react_sessions SET creates = creates + 1
       WHERE id = $1::text::uuid AND creates < $2 AND expires_at > clock_timestamp()
       """,
-      [id, @item_cap]
+      [id, @batch_cap]
     ).num_rows == 1
   end
 
@@ -265,8 +321,15 @@ defmodule AshBatch.Demo.ReactPublic do
   defp validated_inputs(action, _, _) when action in ~w(list_todos create_delete_batch),
     do: {:ok, %{}}
 
-  defp validated_inputs("add_random_todos", %{"listId" => list}, list),
-    do: {:ok, %{"listId" => list}}
+  defp validated_inputs("add_random_todos", %{"listId" => list} = input, list) do
+    case Map.get(input, "count", @add_count) do
+      count when count in [@add_count, @bulk_count] ->
+        {:ok, %{"listId" => list, "count" => count}}
+
+      _ ->
+        :error
+    end
+  end
 
   defp validated_inputs("add_random_todos", _, _), do: :error
 
@@ -286,7 +349,16 @@ defmodule AshBatch.Demo.ReactPublic do
           end
 
         "delete_batch_items" ->
-          {:ok, %{"batchId" => id, "limit" => @item_cap}}
+          case input["after"] do
+            nil ->
+              {:ok, %{"batchId" => id, "limit" => @result_page_size}}
+
+            cursor when is_binary(cursor) and byte_size(cursor) in 1..2048 ->
+              {:ok, %{"batchId" => id, "limit" => @result_page_size, "after" => cursor}}
+
+            _ ->
+              :error
+          end
 
         _ ->
           {:ok, %{"batchId" => id}}
@@ -297,7 +369,7 @@ defmodule AshBatch.Demo.ReactPublic do
   defp validated_inputs(_, _, _), do: :error
 
   defp valid_ref?(%{"listId" => list, "number" => i}, list)
-       when is_integer(i) and i in 1..@item_cap,
+       when is_integer(i) and i in 1..@issued_cap,
        do: true
 
   defp valid_ref?(_, _), do: false
@@ -314,7 +386,7 @@ defmodule AshBatch.Demo.ReactPublic do
       )
 
   defp select_fields(params, "delete_batch_items"),
-    do: Map.put(params, "fields", [%{"items" => ~w(id state snapshot lastErrorCode)}])
+    do: Map.put(params, "fields", [%{"items" => ~w(id state snapshot lastErrorCode)}, "after"])
 
   defp select_fields(params, action) when action in ~w(add_to_delete_batch add_random_todos),
     do: params

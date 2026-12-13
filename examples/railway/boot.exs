@@ -1,4 +1,4 @@
-alias AshBatch.Demo.{Domain, Identity, Repo, Schema}
+alias AshBatch.Demo.{Domain, Identity, ReactPublic, Repo, Schema}
 
 if Node.alive?() or Mix.env() != :test do
   raise "Use the dedicated hosted demo node in MIX_ENV=test"
@@ -44,10 +44,24 @@ socket_options =
     _ -> [:inet6]
   end
 
+delete_concurrency =
+  case System.get_env("ASHBATCH_DEMO_DELETE_CONCURRENCY") do
+    nil ->
+      ReactPublic.delete_concurrency()
+
+    raw ->
+      case Integer.parse(raw) do
+        {n, ""} when n in 1..10 -> n
+        _ -> raise "ASHBATCH_DEMO_DELETE_CONCURRENCY must be an integer from 1 through 10"
+      end
+  end
+
+Application.put_env(:ash_batch_spike, :public_demo_delete_concurrency, delete_concurrency)
+
 Application.put_env(:ash_batch_spike, Repo,
   url: URI.to_string(uri),
   socket_options: socket_options,
-  pool_size: 5,
+  pool_size: max(5, delete_concurrency + 3),
   log: false
 )
 
@@ -69,7 +83,8 @@ children = [
          Oban.start_link(
            name: AshBatchDemoOban,
            repo: Repo,
-           queues: [ash_batch: 1, ash_batch_recovery: 1],
+           queues: [ash_batch: delete_concurrency, ash_batch_recovery: 1],
+           pruner: [interval: {10, :minutes}, max_age: {10, :minutes}],
            lifeline: [interval: 1_000, rescue_after: 65_000],
            stage_interval: 500,
            log: false
