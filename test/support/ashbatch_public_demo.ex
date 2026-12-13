@@ -79,6 +79,10 @@ defmodule AshBatch.Demo.PublicDemo do
     ReactPublic.asset(conn, name)
   end
 
+  get "/react-demo/session" do
+    ReactPublic.current_session(conn)
+  end
+
   post "/react-demo/session" do
     ReactPublic.session(conn)
   end

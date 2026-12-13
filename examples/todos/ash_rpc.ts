@@ -136,6 +136,7 @@ export async function executeActionRpcRequest<T>(
 
 export type AddRandomTodosInput = {
   listId: UUID;
+  count?: number;
 };
 
 export type InferAddRandomTodosResult = number;

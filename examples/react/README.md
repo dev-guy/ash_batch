@@ -18,9 +18,11 @@ bash examples/react/start.sh
 ```
 
 Open **http://127.0.0.1:5173**. Select several to-dos and click **Delete**.
-Try adding more synthetic records with **Add random to-dos**. Each click adds
-up to five and does not restore deleted rows. Each sample can issue up to 60
-distinct records total. To see Stop in action, select at least six, wait for the first deletion, and click
+Use **Select all** to select the entire list (or **Clear selection** to deselect).
+**Add random to-dos** adds up to five, and **Add 100 random to-dos** adds up to
+100. A list holds 500 to-dos at a time; deleting some makes room for more.
+Each sample can create up to 1,000 distinct to-dos, including its initial 12.
+Deleted records are never restored. To see Stop in action, select at least six, wait for the first deletion, and click
 **Stop**. It skips pending items. Anything already claimed may finish;
 completed deletes are not rolled back. Skipped to-dos appear back in the list,
 and the saved titles of deleted to-dos remain visible in the results.
