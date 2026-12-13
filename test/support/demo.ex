@@ -75,6 +75,20 @@ defmodule AshBatch.Demo.Todo do
   actions do
     defaults([:read, :destroy])
 
+    read :demo_offset_page do
+      argument(:list_id, :uuid, allow_nil?: false)
+      argument(:search, :string, constraints: [max_length: 100])
+
+      filter expr(
+               list_id == ^arg(:list_id) and
+                 (is_nil(^arg(:search)) or
+                    contains(string_downcase(title), string_downcase(^arg(:search))))
+             )
+
+      prepare build(sort: [:number])
+      pagination(offset?: true, countable: :by_default, default_limit: 25, max_page_size: 25)
+    end
+
     destroy :delete do
       require_atomic?(false)
 
@@ -282,6 +296,7 @@ defmodule AshBatch.Demo.Domain do
   typescript_rpc do
     resource AshBatch.Demo.Todo do
       rpc_action(:list_todos, :read)
+      rpc_action(:list_demo_todo_page, :demo_offset_page)
       rpc_action(:add_random_todos, :add_random_todos)
       rpc_action(:create_delete_batch, :create_delete_batch)
       rpc_action(:add_to_delete_batch, :add_to_delete_batch)
