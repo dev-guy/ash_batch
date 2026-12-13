@@ -75,6 +75,10 @@ defmodule AshBatch.Demo.PublicDemo do
     ReactPublic.page(conn)
   end
 
+  get "/react-demo/ashbatch-article.md" do
+    ReactPublic.article(conn)
+  end
+
   get "/react-demo/assets/:name" do
     ReactPublic.asset(conn, name)
   end

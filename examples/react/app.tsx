@@ -182,7 +182,11 @@ function App() {
     : counts.state === "completed" ? "Batch complete" : "Deleting to-dos";
   return <main>
     <header><p className="eyebrow">ASHBATCH · INTERACTIVE DEMO</p><h1>Delete a batch of to-dos</h1>
-    <p>Select the to-dos you want to delete. Ash runs the real delete action in the background and keeps a result for each one.</p></header>
+    <p>Select the to-dos you want to delete. Ash runs the real delete action in the background and keeps a result for each one.</p>
+    <nav className="project-links" aria-label="About AshBatch">
+      <a href="https://github.com/dev-guy/ash_batch" target="_blank" rel="noopener noreferrer">GitHub repository</a>
+      <a href={import.meta.env.BASE_URL + "ashbatch-article.md"} target="_blank" rel="noopener noreferrer">Read the article (Markdown)</a>
+    </nav></header>
     {error && <p role="alert" className="error">{error}</p>}
     <div className="panels">
       <section aria-labelledby="todo-heading"><h2 id="todo-heading">To-do list</h2>
