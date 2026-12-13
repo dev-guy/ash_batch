@@ -13,7 +13,8 @@ defmodule AshBatch.Demo.ReactPublic do
   @add_count 5
   @bulk_count 100
   @result_page_size 100
-  @actions ~w(list_todos add_random_todos create_delete_batch add_to_delete_batch submit_delete_batch stop_delete_batch delete_batch_progress delete_batch_items)
+  @todo_page_size 25
+  @actions ~w(list_todos list_demo_todo_page add_random_todos create_delete_batch add_to_delete_batch submit_delete_batch stop_delete_batch delete_batch_progress delete_batch_items)
   @titles [
     "Call Fred",
     "File the report",
@@ -169,8 +170,11 @@ defmodule AshBatch.Demo.ReactPublic do
   def article(conn) do
     conn
     |> header()
-    |> put_resp_content_type("text/plain")
-    |> send_file(200, Path.join(dist(), "ashbatch-article.md"))
+    |> put_resp_header(
+      "location",
+      "https://medium.com/@terrislinenbach/ashbatch-when-you-absolutely-positively-need-to-delete-500-resources-bd5caf858be4"
+    )
+    |> send_resp(302, "")
   end
 
   def asset(conn, name) do
@@ -240,6 +244,7 @@ defmodule AshBatch.Demo.ReactPublic do
 
       with %{"action" => action} = params when action in @actions <- conn.body_params,
            {:ok, inputs} <- validated_inputs(action, params["input"], id),
+           {:ok, page} <- validated_page(action, params["page"]),
            true <- allow_create?(action, id) do
         owner = owner(id)
 
@@ -250,6 +255,7 @@ defmodule AshBatch.Demo.ReactPublic do
 
         # Each public action has a fixed result shape; no caller-supplied query, tenant or projection.
         params = %{"action" => action, "input" => inputs} |> select_fields(action)
+        params = if page, do: Map.put(params, "page", page), else: params
         json(conn, 200, AshTypescript.Rpc.run_action(:ash_batch_spike, scoped, params))
       else
         _ ->
@@ -328,6 +334,23 @@ defmodule AshBatch.Demo.ReactPublic do
   defp validated_inputs(action, _, _) when action in ~w(list_todos create_delete_batch),
     do: {:ok, %{}}
 
+  defp validated_inputs("list_demo_todo_page", input, list) when is_map(input) do
+    case input["search"] do
+      nil -> {:ok, %{"listId" => list}}
+      search when is_binary(search) and byte_size(search) <= 400 ->
+        if String.valid?(search) and String.length(search) <= 100 and
+             not String.contains?(search, <<0>>) do
+          {:ok, %{"listId" => list, "search" => search}}
+        else
+          :error
+        end
+
+      _ -> :error
+    end
+  end
+
+  defp validated_inputs("list_demo_todo_page", _, _), do: :error
+
   defp validated_inputs("add_random_todos", %{"listId" => list} = input, list) do
     case Map.get(input, "count", @add_count) do
       count when count in [@add_count, @bulk_count] ->
@@ -375,6 +398,13 @@ defmodule AshBatch.Demo.ReactPublic do
 
   defp validated_inputs(_, _, _), do: :error
 
+  defp validated_page("list_demo_todo_page", %{"offset" => offset})
+       when is_integer(offset) and offset >= 0 and offset < @item_cap,
+       do: {:ok, %{"offset" => offset, "limit" => @todo_page_size, "count" => true}}
+
+  defp validated_page("list_demo_todo_page", _), do: :error
+  defp validated_page(_, _), do: {:ok, nil}
+
   defp valid_ref?(%{"listId" => list, "number" => i}, list)
        when is_integer(i) and i in 1..@issued_cap,
        do: true
@@ -383,6 +413,9 @@ defmodule AshBatch.Demo.ReactPublic do
 
   defp select_fields(params, "list_todos"),
     do: Map.merge(params, %{"fields" => ~w(listId number title), "sort" => "number"})
+
+  defp select_fields(params, "list_demo_todo_page"),
+    do: Map.put(params, "fields", ~w(listId number title))
 
   defp select_fields(params, "delete_batch_progress"),
     do:

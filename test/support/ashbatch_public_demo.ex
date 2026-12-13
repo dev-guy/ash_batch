@@ -16,7 +16,6 @@ defmodule AshBatch.Demo.PublicDemo do
     <li>Not selected: Keep this one</li>
   </ol>
   <form method="post" action="/try-ashbatch"><button type="submit">Run the demo</button></form>
-  <small>Shared trial demo. No login required. Runs are limited.</small>
   """
 
   plug(:match)

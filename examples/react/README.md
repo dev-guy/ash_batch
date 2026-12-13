@@ -17,8 +17,18 @@ npm --prefix examples/react ci
 bash examples/react/start.sh
 ```
 
-Open **http://127.0.0.1:5173**. Select several to-dos and click **Delete**.
-Use **Select all** to select the entire list (or **Clear selection** to deselect).
+Open **http://127.0.0.1:5173**. Select several to-dos and click **Delete items**.
+Search by name to narrow the list without losing the items already selected.
+The main list loads 25 matches at a time through AshTypescript using Ash
+offset pagination, ordered by to-do number. Scroll near the end to fetch the
+next 25, or press **Load more**. The browser retains at most three nearby
+pages (75 unselected rows at most); scrolling back to an evicted page fetches
+it again. Selections are stored separately, so evicted rows stay checked. **Select all loaded items** checks only the
+rows already loaded in the current search, without clearing earlier selections.
+**View selected items** scrolls through the checked records held in the browser.
+Uncheck an item to remove it from that view, use **Clear all selections** to
+empty it, or choose **Back to all to-dos** in the selected-items banner to return to your place. Selections
+live in the open browser page; no batch is created until you click **Delete items**.
 **Add random to-dos** adds up to five, and **Add 100 random to-dos** adds up to
 100. A list holds 500 to-dos at a time; deleting some makes room for more.
 Each sample can create up to 1,000 distinct to-dos, including its initial 12.
