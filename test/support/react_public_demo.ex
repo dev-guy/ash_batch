@@ -166,6 +166,13 @@ defmodule AshBatch.Demo.ReactPublic do
     |> send_file(200, Path.join(dist(), "index.html"))
   end
 
+  def article(conn) do
+    conn
+    |> header()
+    |> put_resp_content_type("text/plain")
+    |> send_file(200, Path.join(dist(), "ashbatch-article.md"))
+  end
+
   def asset(conn, name) do
     path = Path.join([dist(), "assets", name])
 
